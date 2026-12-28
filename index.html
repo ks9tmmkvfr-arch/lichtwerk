@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Lichtwerk">
+<title>Lichtwerk – KI-Bilder</title>
+<style>
+:root{color-scheme:light dark;--bg:#f1f2f7;--card:#fff;--ink:#14172b;--soft:#646a85;--line:#dadce8;--acc:#3d35e0}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1122;--card:#1a1d33;--ink:#eef0fb;--soft:#9aa0bf;--line:#2d3150;--acc:#8b85ff}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 -apple-system,system-ui,sans-serif;padding:calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 90px);max-width:560px;margin-inline:auto}
+h1{font:700 34px/1 ui-serif,"New York",Georgia,serif;margin:4px 0 16px}
+label{display:block;font-weight:600;margin:16px 0 6px}
+textarea,select,input[type=password]{width:100%;font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
+button,.file{font:inherit;font-weight:600;min-height:46px;padding:10px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);text-align:center;cursor:pointer}
+.pri{background:var(--acc);border-color:var(--acc);color:#fff;width:100%;margin-top:18px;min-height:54px}
+button:disabled{opacity:.5}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1}
+.on{border-color:var(--acc);color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
+.chips button{flex:1 0 30%}
+canvas,#out{display:block;width:100%;border-radius:8px}
+canvas{touch-action:none}
+.frame{background:var(--card);padding:10px 10px 14px;border-radius:14px;margin-top:18px}
+#grid{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+#grid img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;gap:8px;background:var(--card);border-top:1px solid var(--line);padding:8px 12px calc(env(safe-area-inset-bottom) + 8px)}
+nav button{flex:1;border:0}
+small,.hint{color:var(--soft);font-size:14px}
+</style></head><body>
+<h1>Lichtwerk</h1>
+<section id="make">
+ <div class="row" id="modes"><button data-m="new" class="on">Neues Bild</button><button data-m="edit">Foto bearbeiten</button></div>
+ <div id="editBox" hidden>
+  <label class="file">Foto auswählen<input type="file" id="file" accept="image/*" hidden></label>
+  <div id="paintBox" hidden>
+   <p class="hint">Male mit dem Finger über die Stelle, die sich ändern soll (Person, Hintergrund, Gegenstand). Ohne Markierung wird das ganze Foto verändert.</p>
+   <canvas id="cv"></canvas>
+   <div class="row" style="margin-top:8px"><button id="clear">Markierung löschen</button><button id="invert">Umkehren (Hintergrund)</button></div>
+   <label for="str">Stärke der Veränderung</label><input type="range" id="str" min="0.2" max="0.95" step="0.05" value="0.6" style="width:100%">
+  </div>
+ </div>
+ <label for="prompt">Was soll zu sehen sein?</label>
+ <textarea id="prompt" rows="3" placeholder="z. B. Ein Leuchtturm bei Sturm im Abendlicht"></textarea>
+ <small>Beim Bearbeiten: beschreibe das Ergebnis („ein roter Mantel“), nicht den Befehl („ändere den Mantel“).</small>
+ <label>Stil</label><div class="row chips" id="styles"></div>
+ <label for="fmt">Format</label><select id="fmt"><option value="1,1">Quadrat</option><option value="0.75,1">Hochformat</option><option value="1,0.75">Querformat</option></select>
+ <label for="q">Qualität</label><select id="q"><option value="0">Schnell</option><option value="1" selected>Hoch</option><option value="2">Maximal (lange Wartezeit)</option></select>
+ <label><input type="checkbox" id="tr" checked> Deutsch automatisch übersetzen</label>
+ <button class="pri" id="go">Bild erstellen</button>
+ <button id="stop" hidden style="width:100%;margin-top:8px">Abbrechen</button>
+ <p id="msg" role="status"></p>
+ <div class="frame" id="result" hidden><img id="out" alt="Vorschau des erzeugten Bildes">
+  <div class="row" style="margin-top:10px"><button id="save">Auf iPhone sichern</button><button id="again">Weiter bearbeiten</button><button id="del">Löschen</button></div></div>
+</section>
+<section id="gal" hidden><p id="empty" class="hint">Noch keine Bilder. Erstelle dein erstes unter „Erstellen“.</p><div id="grid"></div></section>
+<section id="info" hidden>
+ <h2>Kosten und Datenschutz</h2>
+ <p><b>Kostenlos:</b> Erzeugen, Bearbeiten, Stile, Galerie, Speichern. Bilder rechnet der AI Horde, ein Netzwerk freiwilliger Grafikkarten. Ohne Konto hast du die niedrigste Priorität.</p>
+ <p><b>Kostenpflichtig:</b> Nichts. Die App enthält keine Bezahl-Schnittstelle.</p>
+ <p><b>Einschränkungen:</b> Wartezeiten, bei hoher Last kleinere Bilder oder Ablehnung. Dauerhafte Verfügbarkeit ist nicht garantiert.</p>
+ <p><b>Datenschutz:</b> Text und Fotos gehen an fremde Rechner des AI Horde; Text zum Übersetzen an MyMemory. Lade keine privaten oder vertraulichen Fotos hoch. Die Galerie liegt nur auf deinem Gerät.</p>
+ <label for="key">Eigener AI-Horde-Schlüssel (freiwillig, kostenlos)</label><input type="password" id="key" placeholder="leer lassen = ohne Konto">
+</section>
+<nav><button data-t="make" class="on">Erstellen</button><button data-t="gal">Galerie</button><button data-t="info">Kosten</button></nav>
+<script>
+const $=s=>document.querySelector(s),API='https://aihorde.net/api/v2';
+const STYLES={'Realistisch':'photorealistic, natural light, sharp focus, highly detailed photograph','Fantasy':'epic fantasy art, magical atmosphere, intricate detail','Kunst':'oil painting, expressive brushstrokes, fine art','Porträt':'professional portrait photography, 85mm lens, soft light, realistic skin','Natur':'nature photography, golden hour, rich detail','Filmlook':'cinematic film still, 35mm, film grain, dramatic color grading'};
+let style='Realistisch',mode='new',photo=null,job=null,cancelled=false,current=null,db;
+const mask=document.createElement('canvas'),cv=$('#cv');
+const say=t=>$('#msg').textContent=t;
+for(const n in STYLES){const b=document.createElement('button');b.textContent=n;if(n===style)b.className='on';b.onclick=()=>{style=n;pick('#styles',b)};$('#styles').append(b)}
+function pick(sel,b){document.querySelectorAll(sel+' button').forEach(x=>x.classList.toggle('on',x===b))}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>show(b.dataset.t));
+function show(t){for(const s of ['make','gal','info'])$('#'+s).hidden=s!==t;pick('nav',$('nav [data-t='+t+']'));if(t==='gal')gallery()}
+document.querySelectorAll('#modes button').forEach(b=>b.onclick=()=>setMode(b.dataset.m));
+function setMode(m){mode=m;pick('#modes',$('#modes [data-m='+m+']'));$('#editBox').hidden=m!=='edit';$('#fmt').disabled=m==='edit'}
+$('#key').oninput=e=>{try{localStorage.setItem('key',e.target.value.trim())}catch{}};
+try{$('#key').value=localStorage.getItem('key')||''}catch{}
+
+/* Foto und Markierung */
+async function load(blob){
+ const url=URL.createObjectURL(blob),i=new Image();i.src=url;await i.decode();
+ const max=+$('#q').value?1024:576,f=Math.min(1,max/Math.max(i.width,i.height)),r=v=>Math.max(64,Math.round(v*f/64)*64);
+ photo=document.createElement('canvas');photo.width=cv.width=mask.width=r(i.width);photo.height=cv.height=mask.height=r(i.height);
+ photo.getContext('2d').drawImage(i,0,0,photo.width,photo.height);URL.revokeObjectURL(url);
+ resetMask();$('#paintBox').hidden=false;
+}
+let painted=false,last=null;
+function resetMask(){const m=mask.getContext('2d');m.fillStyle='#000';m.fillRect(0,0,mask.width,mask.height);painted=false;draw()}
+function draw(){const c=cv.getContext('2d');c.drawImage(photo,0,0);if(!painted)return;
+ const t=document.createElement('canvas');t.width=mask.width;t.height=mask.height;const x=t.getContext('2d');x.drawImage(mask,0,0);
+ const d=x.getImageData(0,0,t.width,t.height),p=d.data;for(let i=0;i<p.length;i+=4){p[i+3]=p[i]>127?120:0;p[i]=255;p[i+1]=40;p[i+2]=120}x.putImageData(d,0,0);c.drawImage(t,0,0)}
+function paint(e){const b=cv.getBoundingClientRect(),k=cv.width/b.width,p=[(e.clientX-b.left)*k,(e.clientY-b.top)*k],m=mask.getContext('2d');
+ m.strokeStyle='#fff';m.lineCap='round';m.lineWidth=34*k;m.beginPath();m.moveTo(...(last||p));m.lineTo(p[0]+.1,p[1]);m.stroke();last=p;painted=true;draw()}
+cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);last=null;paint(e)};
+cv.onpointermove=e=>{if(last)paint(e)};cv.onpointerup=cv.onpointercancel=()=>last=null;
+$('#clear').onclick=()=>photo&&resetMask();
+$('#invert').onclick=()=>{const m=mask.getContext('2d');m.globalCompositeOperation='difference';m.fillStyle='#fff';m.fillRect(0,0,mask.width,mask.height);m.globalCompositeOperation='source-over';painted=true;draw()};
+$('#file').onchange=e=>{const f=e.target.files[0];if(f)load(f).catch(()=>say('Dieses Foto kann nicht gelesen werden. Wähle ein anderes.'))};
+
+/* Erzeugen */
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const b64=c=>c.toDataURL('image/png').split(',')[1];
+async function api(path,opt={}){
+ const r=await fetch(API+path,{...opt,headers:{'Content-Type':'application/json',apikey:$('#key').value.trim()||'0000000000','Client-Agent':'Lichtwerk:1.0:privat'}});
+ const d=await r.json().catch(()=>({}));
+ if(!r.ok)throw Object.assign(new Error(d.message||'Fehler '+r.status),{rc:d.rc,status:r.status});return d}
+async function translate(t){if(!$('#tr').checked)return t;
+ try{const d=await(await fetch('https://api.mymemory.translated.net/get?langpair=de|en&q='+encodeURIComponent(t.slice(0,450)))).json();
+ return d.responseStatus==200?d.responseData.translatedText:t}catch{return t}}
+async function models(inpaint){
+ try{const list=(await api('/status/models?type=image')).filter(m=>m.count>0),has=list.map(m=>m.name);
+ if(inpaint)return has.filter(n=>/inpaint/i.test(n)).slice(0,4);
+ const want=style==='Fantasy'||style==='Kunst'?['AlbedoBase XL (SDXL)','Dreamshaper','Deliberate']:['Juggernaut XL','AlbedoBase XL (SDXL)','ICBINP - I Can\'t Believe It\'s Not Photography','Deliberate'];
+ return want.filter(n=>has.includes(n))}catch{return[]}}
+function busy(b){$('#go').disabled=b;$('#stop').hidden=!b}
+$('#stop').onclick=()=>{cancelled=true;say('Wird abgebrochen …')};
+$('#go').onclick=async()=>{
+ const text=$('#prompt').value.trim(),edit=mode==='edit';
+ if(!text)return say('Beschreibe zuerst, was zu sehen sein soll.');
+ if(edit&&!photo)return say('Wähle zuerst ein Foto aus.');
+ busy(true);cancelled=false;job=null;say('Anfrage wird vorbereitet …');
+ try{
+  const inpaint=edit&&painted,q=+$('#q').value,ms=await models(inpaint);
+  if(inpaint&&!ms.length)throw new Error('Gerade ist kein Bearbeitungsmodell online. Entferne die Markierung oder versuche es später.');
+  const prompt=(await translate(text))+', '+STYLES[style]+' ### blurry, low quality, deformed, extra fingers, watermark, text';
+  const xl=!inpaint&&ms.some(n=>/XL/.test(n)),base=q&&(xl||edit)?1024:576;
+  const [a,b]=$('#fmt').value.split(',').map(Number),r=v=>Math.round(v/64)*64;
+  const body={prompt,nsfw:false,censor_nsfw:true,r2:false,params:{n:1,width:edit?photo.width:r(base*a),height:edit?photo.height:r(base*b),steps:[20,28,40][q],cfg_scale:7,sampler_name:'k_dpmpp_2m',karras:true}};
+  if(q===2)body.params.post_processing=['RealESRGAN_x2plus'];
+  if(ms.length)body.models=ms;
+  if(edit){body.source_image=b64(photo);body.source_processing=inpaint?'inpainting':'img2img';body.params.denoising_strength=+$('#str').value;if(inpaint)body.source_mask=b64(mask)}
+  let id;
+  try{id=(await api('/generate/async',{method:'POST',body:JSON.stringify(body)})).id}
+  catch(e){if(e.rc!=='KudosUpfront'&&e.status!==403)throw e;
+   say('Große Bilder sind gerade ausgelastet, ich versuche es kleiner …');
+   const p=body.params,f=Math.min(1,576/Math.max(p.width,p.height));delete p.post_processing;p.steps=20;
+   if(edit){const small=c=>{const t=document.createElement('canvas');t.width=r(c.width*f);t.height=r(c.height*f);t.getContext('2d').drawImage(c,0,0,t.width,t.height);return t};const s=small(photo);body.source_image=b64(s);if(inpaint)body.source_mask=b64(small(mask));p.width=s.width;p.height=s.height}
+   else{p.width=r(p.width*f);p.height=r(p.height*f)}
+   id=(await api('/generate/async',{method:'POST',body:JSON.stringify(body)})).id}
+  job=id;const start=Date.now();
+  for(;;){await wait(3000);
+   if(cancelled){await api('/generate/status/'+id,{method:'DELETE'}).catch(()=>{});return say('Abgebrochen.')}
+   const c=await api('/generate/check/'+id);
+   if(c.faulted||c.is_possible===false)throw new Error('Kein passender Rechner verfügbar. Wähle „Schnell“ oder versuche es später.');
+   if(c.done)break;
+   if(Date.now()-start>600000)throw new Error('Nach 10 Minuten abgebrochen. Versuche es später erneut.');
+   say(c.processing?'Bild wird berechnet …':`Warteschlange: Platz ${c.queue_position}, ca. ${c.wait_time} s`)}
+  const g=(await api('/generate/status/'+id)).generations?.[0];
+  if(!g||g.censored)throw new Error('Das Bild wurde vom Inhaltsfilter blockiert. Formuliere die Beschreibung anders.');
+  const blob=await(await fetch(g.img.startsWith('http')?g.img:'data:image/webp;base64,'+g.img)).blob();
+  const item={id:Date.now(),blob:await toJpeg(blob),text};
+  preview(item);
+  try{await store('readwrite',s=>s.put(item));say('Fertig. Das Bild liegt in deiner Galerie.')}catch{say('Fertig, aber die Galerie ist nicht verfügbar. Sichere das Bild jetzt.')}
+ }catch(e){say(e.message==='Load failed'?'Keine Verbindung. Prüfe dein Internet. Die App muss über eine https-Adresse geöffnet sein.':e.message)}
+ finally{busy(false)}
+};
+async function toJpeg(blob){const i=await createImageBitmap(blob),c=document.createElement('canvas');c.width=i.width;c.height=i.height;c.getContext('2d').drawImage(i,0,0);return new Promise(r=>c.toBlob(r,'image/jpeg',.95))}
+
+/* Vorschau, Speichern, Galerie */
+function preview(item){current=item;URL.revokeObjectURL($('#out').src);$('#out').src=URL.createObjectURL(item.blob);$('#result').hidden=false;$('#result').scrollIntoView({behavior:'smooth'})}
+$('#save').onclick=async()=>{const file=new File([current.blob],`lichtwerk-${current.id}.jpg`,{type:'image/jpeg'});
+ if(navigator.canShare?.({files:[file]}))await navigator.share({files:[file]}).catch(()=>{});
+ else{const a=document.createElement('a');a.href=$('#out').src;a.download=file.name;a.click()}};
+$('#again').onclick=async()=>{setMode('edit');await load(current.blob);$('#editBox').scrollIntoView()};
+$('#del').onclick=async()=>{await store('readwrite',s=>s.delete(current.id)).catch(()=>{});$('#result').hidden=true;say('Bild gelöscht.')};
+function store(m,fn){return new Promise((ok,no)=>{if(!db)return no();const t=db.transaction('img',m),r=fn(t.objectStore('img'));t.oncomplete=()=>ok(r.result);t.onerror=t.onabort=()=>no(t.error)})}
+try{const o=indexedDB.open('lichtwerk',1);o.onupgradeneeded=()=>o.result.createObjectStore('img',{keyPath:'id'});o.onsuccess=()=>db=o.result}catch{}
+async function gallery(){const all=await store('readonly',s=>s.getAll()).catch(()=>[]);$('#grid').replaceChildren();$('#empty').hidden=all.length>0;
+ for(const it of all.reverse()){const i=new Image();i.src=URL.createObjectURL(it.blob);i.alt=it.text;i.onclick=()=>{show('make');preview(it)};$('#grid').append(i)}}
+</script></body></html>
